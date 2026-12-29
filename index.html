@@ -6190,13 +6190,18 @@ MORE.sa.push({ id: 'bay-s2', topic: 'bay', level: 'TH', dang: 'Tính xác suất
     }
     var recs = teacherRecords(), cls = view.cls || 'all';
     var h = '<main class="wrap stack-lg"><div class="row between"><button class="btn ghost sm" data-act="teacherBack">‹ Thoát</button><h2>Giáo viên</h2><span></span></div>';
-    h += fbCard() + accSection() + matchSection();
+    var lean = accMode() && !DB.fb;
+    h += fbCard() + accSection();
+    if (!lean) {
     // lớp
     h += '<section class="card stack"><h3>Danh sách lớp</h3><div class="row">' + DB.classes.map(function (c) { return '<span class="chip" style="display:inline-flex;align-items:center;gap:6px">' + esc(c) + '<button class="btn ghost sm" style="min-height:0;padding:0 2px" data-act="delClass" data-c="' + esc(c) + '" aria-label="Xóa lớp ' + esc(c) + '">✕</button></span>'; }).join('') + '</div>' +
       '<form class="row" id="clsForm"><input class="input grow" id="newCls" maxlength="20" placeholder="Tên lớp mới, ví dụ 12A6" style="max-width:260px"><button class="btn primary" type="submit">Thêm lớp</button></form><p class="tiny">Danh sách lớp hiện ở màn hình đăng nhập trên máy này. Học sinh ở máy khác có thể chọn "Lớp khác…" và gõ đúng tên lớp.</p></section>';
+    }
     h += teacherTestsSection(recs);
+    if (!lean) {
     // nhập mã
     h += '<section class="card stack"><h3>Nhập kết quả học sinh</h3><label class="small" for="codes">Dán một hoặc nhiều mã kết quả (bắt đầu bằng OT12-) học sinh gửi qua Zalo:</label><textarea class="input" id="codes" placeholder="OT12-…"></textarea><div class="row"><button class="btn primary" data-act="importCodes">Thêm vào bảng</button>' + (Object.keys(DB.teacher.imports).length ? '<button class="btn" data-act="clearImports">Xóa dữ liệu đã nhập</button>' : '') + '</div></section>';
+    }
     // bảng
     var classes = ['all'].concat(DB.classes.concat(recs.map(function (r) { return r.c; })).filter(function (c, i, a) { return a.indexOf(c) === i; }));
     var shown = recs.filter(function (r) { return cls === 'all' || r.c === cls; });
@@ -6211,7 +6216,7 @@ MORE.sa.push({ id: 'bay-s2', topic: 'bay', level: 'TH', dang: 'Tính xác suất
           return '<tr><td><button class="linkbtn" data-act="stuDetail" data-k="' + esc(r.key) + '">' + esc(r.n) + '</button></td><td>' + esc(r.c) + '</td><td class="n">' + r.q + '</td><td class="n st-' + pctClass(r.rate, r.q) + '">' + (r.q ? Math.round(r.rate * 100) + '%' : '–') + '</td><td class="n">' + r.ne + '</td><td class="n">' + (r.last != null ? score10(r.last) : '–') + '</td>' + '<td class="n">' + (r.avg != null ? score10(r.avg) : '–') + '</td><td class="n">' + Object.keys(r.tests).length + '</td><td>' + (r.weak ? esc(B.TOPICS[r.weak].name) : '–') + '</td><td>' + dstr(r.u) + (r.local ? ' <span class="tiny">(máy này)</span>' : '') + '</td></tr>';
         }).join('') + '</tbody></table></div><p class="tiny">Bấm vào tên học sinh để xem các câu em làm sai theo từng chủ đề, hoặc xóa em khỏi lớp.</p>';
     }
-    h += '</section>' + topicStatsSection(shown) + kickedSection() + bankSection() + '<section class="card stack"><h3>Đổi mã PIN</h3><form class="row" id="pinChange"><input class="input grow" id="newPin" inputmode="numeric" maxlength="12" placeholder="Mã PIN mới" style="max-width:220px"><button class="btn" type="submit">Lưu</button></form></section>';
+    h += '</section>' + topicStatsSection(shown) + bankSection() + '<section class="card stack"><h3>Đổi mã PIN</h3><form class="row" id="pinChange"><input class="input grow" id="newPin" inputmode="numeric" maxlength="12" placeholder="Mã PIN mới" style="max-width:220px"><button class="btn" type="submit">Lưu</button></form></section>';
     return h + '</main>' + (view.confirm ? confirmBox(view.confirm) : '');
   }
   function teacherRecords() {
@@ -6235,7 +6240,8 @@ MORE.sa.push({ id: 'bay-s2', topic: 'bay', level: 'TH', dang: 'Tính xác suất
     Object.keys(DB.teacher.imports).forEach(function (k) { put(DB.teacher.imports[k], {}); });
     (CL.students || []).forEach(function (o) { put(o, { uid: o.uid, sbd: o.sbd, qa: o.qa }); });
     Object.keys(DB.students).forEach(function (k) { var s = DB.students[k]; put(JSON.parse(decodeURIComponent(escape(atob(resultCode(s).slice(5))))), { local: true, lid: k, uid: s.sbd ? null : s.uid, sbd: s.sbd, qa: qaObj(s) }); });
-    return Object.keys(map).map(function (k) { var r = map[k]; r.qa = Object.keys(r.qas).reduce(function (a, d) { return mergeQa(a, r.qas[d]); }, null); return r; });
+    var onlyRoster = Object.keys(CL.roster || {}).length > 0;
+    return Object.keys(map).filter(function (k) { return !onlyRoster || map[k].sbds.length; }).map(function (k) { var r = map[k]; r.qa = Object.keys(r.qas).reduce(function (a, d) { return mergeQa(a, r.qas[d]); }, null); return r; });
   }
 
   /* ---------- bài kiểm tra giáo viên tải lên ---------- */
@@ -6673,7 +6679,7 @@ MORE.sa.push({ id: 'bay-s2', topic: 'bay', level: 'TH', dang: 'Tính xác suất
       CL.kicked = null;
       if (r[4]) { CL.kicked = []; r[4].forEach(function (d) { var x = d.data(); CL.kicked.push({ uid: d.id, name: x.name || '?', cls: x.cls || '' }); }); }
       // học sinh cũ chưa chuyển sang tài khoản vẫn hiện trong thống kê
-      CL.students = hsList.concat(legacyPending());
+      CL.students = Object.keys(CL.roster).length ? hsList.filter(function (o) { return CL.roster[o.sbd]; }) : hsList.concat(legacyPending());
       if (r[5]) {
         var bk = DB.teacher.bank = DB.teacher.bank || {}, seen = {};
         r[5].forEach(function (d) { seen[d.id] = 1; var x = d.data(); if (!bk[d.id] || (bk[d.id].updated || 0) <= (x.updated || 0)) { x.cloud = true; bk[d.id] = x; } });
@@ -6683,6 +6689,7 @@ MORE.sa.push({ id: 'bay-s2', topic: 'bay', level: 'TH', dang: 'Tính xác suất
       DB.teacher.tests = DB.teacher.tests || {};
       r[2].forEach(function (d) { var x = d.data(); if (keys[d.id]) DB.teacher.tests[d.id] = { id: d.id, name: x.name, min: x.min, n: x.n, cls: x.cls || [], created: x.created, files: x.files || [], cloud: true, key: JSON.parse(keys[d.id]) }; });
       CL.subs = {}; CL.pulled = Date.now(); CL.terr = ''; save(true);
+      return autoMig().catch(function () { /* thử lại lần sau */ });
     });
   }
   function cloudClasses() {
@@ -6809,8 +6816,9 @@ MORE.sa.push({ id: 'bay-s2', topic: 'bay', level: 'TH', dang: 'Tính xác suất
     } else {
       h += '<p class="small">Đang đăng nhập: <b>' + esc(CL.teacher.email) + '</b>.' + (CL.students ? ' Có ' + CL.students.length + ' học sinh trên máy chủ, cập nhật lúc ' + hm(CL.pulled) + '.' : '') + '</p>' +
         (CL.terr ? '<p class="small st-bad">' + esc(CL.terr) + '</p>' : '') +
-        '<div class="row"><button class="btn sm primary" data-act="fbPull">Tải dữ liệu mới</button><button class="btn sm" data-act="fbLink" aria-expanded="' + !!view.link + '">Link cho học sinh</button><button class="btn sm ghost" data-act="fbOut">Đăng xuất</button></div>';
+        '<div class="row"><button class="btn sm primary" data-act="fbPull">Tải dữ liệu mới</button>' + (accMode() && !DB.fb ? '' : '<button class="btn sm" data-act="fbLink" aria-expanded="' + !!view.link + '">Link cho học sinh</button>') + '<button class="btn sm ghost" data-act="fbOut">Đăng xuất</button></div>';
     }
+    if (!DB.fb && FB_BAKED) return h + '</section>';
     h += '<div class="row"><button class="btn sm" data-act="fbRules" aria-expanded="' + !!view.rules + '">Luật bảo mật</button>' +
       (/^https?:/.test(location.protocol) && window.top === window ? '<button class="btn sm" data-act="fbHtml">Tải index.html có sẵn cấu hình</button>' : '') +
       (DB.fb ? '<button class="btn sm ghost" data-act="fbForget" style="color:var(--red)">Gỡ cấu hình</button>' : '') + '</div>';
@@ -7655,7 +7663,8 @@ MORE.sa.push({ id: 'bay-s2', topic: 'bay', level: 'TH', dang: 'Tính xác suất
     var h = '<section class="card stack" id="accSec"><div class="row between"><h3>Tài khoản học sinh</h3>' + (ids.length ? '<span class="pill">' + on + '/' + ids.length + ' em đã đăng nhập</span>' : '') + '</div>';
     if (!ids.length) h += '<p class="small">Chưa có danh sách tài khoản trên máy chủ. Hãy chọn file <b>tai-khoan-hoc-sinh.xlsx</b> để tải lên. Học sinh chỉ đăng nhập được sau bước này.</p>';
     else h += '<p class="small muted">Học sinh đăng nhập bằng số báo danh và mật khẩu 6 số. Bấm vào tên lớp để xem mật khẩu từng em.</p>';
-    h += '<div class="field"><label for="rosterFile" class="small" style="font-weight:600">' + (ids.length ? 'Cập nhật danh sách (file Excel)' : 'Tải danh sách tài khoản lên (file Excel)') + '</label><input type="file" id="rosterFile" accept=".xlsx,.xls,.csv" class="input" style="padding:10px"><span class="tiny" id="rosterMsg">File cần có cột Số báo danh, Họ và tên; cột Lớp và Mật khẩu nếu có. Em nào chưa có mật khẩu sẽ được tạo mật khẩu mới.</span></div>';
+    var up = '<div class="field"><label for="rosterFile" class="small" style="font-weight:600">' + (ids.length ? 'Cập nhật danh sách (file Excel)' : 'Tải danh sách tài khoản lên (file Excel)') + '</label><input type="file" id="rosterFile" accept=".xlsx,.xls,.csv" class="input" style="padding:10px"><span class="tiny" id="rosterMsg">File cần có cột Số báo danh, Họ và tên; cột Lớp và Mật khẩu nếu có. Em nào chưa có mật khẩu sẽ được tạo mật khẩu mới.</span></div>';
+    if (!ids.length) h += up;
     if (ids.length) {
       var byC = {}; ids.forEach(function (k) { (byC[ro[k].c] = byC[ro[k].c] || []).push(k); });
       Object.keys(byC).sort().forEach(function (c) {
@@ -7667,8 +7676,8 @@ MORE.sa.push({ id: 'bay-s2', topic: 'bay', level: 'TH', dang: 'Tính xác suất
       });
       h += '<div class="row"><button class="btn sm" data-act="exportRoster">Tải file danh sách tài khoản</button></div>';
     }
-    h += '<form class="stack" id="addHsForm" style="gap:8px"><b class="small">Thêm một học sinh</b><div class="row" style="gap:8px"><input class="input grow" id="ahName" maxlength="60" placeholder="Họ và tên" style="min-width:0"><select class="input" id="ahCls" style="max-width:110px">' + DB.classes.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select></div>' +
-      '<div class="row" style="gap:8px"><input class="input grow" id="ahSbd" maxlength="12" inputmode="numeric" placeholder="Số báo danh (để trống: app tự tạo)" style="min-width:0"><button class="btn primary" type="submit">Thêm</button></div></form>';
+    if (ids.length) h += '<details class="rev"' + (view.accMore ? ' open' : '') + ' data-accmore="1"><summary><b class="grow">Thêm học sinh hoặc cập nhật danh sách</b></summary><div class="body stack">' + up + '<form class="stack" id="addHsForm" style="gap:8px"><b class="small">Thêm một học sinh</b><div class="row" style="gap:8px"><input class="input grow" id="ahName" maxlength="60" placeholder="Họ và tên" style="min-width:0"><select class="input" id="ahCls" style="max-width:110px">' + DB.classes.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="row" style="gap:8px"><input class="input grow" id="ahSbd" maxlength="12" inputmode="numeric" placeholder="Số báo danh (để trống: app tự tạo)" style="min-width:0"><button class="btn primary" type="submit">Thêm</button></div></form></div></details>';
     return h + '</section>';
   }
 
@@ -7701,10 +7710,15 @@ MORE.sa.push({ id: 'bay-s2', topic: 'bay', level: 'TH', dang: 'Tính xác suất
       }).join('') + '</div><button class="btn primary" data-act="doMatch">Chuyển tiến độ</button></section>';
     return h;
   }
-  function doMatch() {
-    var sel = view.match || {}, by = {}, db = tApp().firestore();
+  function autoMig() {
+    if (!CL.teacher || !Object.keys(CL.roster || {}).length) return Promise.resolve();
+    var sel = {}, n = 0; legacyPending().forEach(function (o) { var k = autoMatch(o); if (k) { sel[o.uid] = k; n++; } });
+    return n ? doMatch(sel, true) : Promise.resolve();
+  }
+  function doMatch(sel0, quiet) {
+    var sel = sel0 || view.match || {}, by = {}, db = tApp().firestore();
     legacyPending().forEach(function (o) { var k = sel[o.uid]; if (k) (by[k] = by[k] || []).push(o); });
-    var ks = Object.keys(by); if (!ks.length) { toast('Chưa chọn học sinh nào để chuyển.'); return Promise.resolve(); }
+    var ks = Object.keys(by); if (!ks.length) { if (!quiet) toast('Chưa chọn học sinh nào để chuyển.'); return Promise.resolve(); }
     var b = db.batch();
     ks.forEach(function (k) {
       var raw = (CL.hsRaw || {})[k] || {}, mig = {};
@@ -7719,7 +7733,7 @@ MORE.sa.push({ id: 'bay-s2', topic: 'bay', level: 'TH', dang: 'Tính xác suất
       }
       b.set(db.collection('hs').doc(k), doc, { merge: true });
     });
-    return b.commit().then(function () { view.match = {}; return teacherPull(); }).then(function () { toast('Đã chuyển tiến độ cho ' + ks.length + ' học sinh.'); });
+    return b.commit().then(function () { view.match = {}; return teacherPull(); }).then(function () { if (!quiet) toast('Đã chuyển tiến độ cho ' + ks.length + ' học sinh.'); });
   }
 
   function addHs(f) {
@@ -7730,7 +7744,7 @@ MORE.sa.push({ id: 'bay-s2', topic: 'bay', level: 'TH', dang: 'Tính xác suất
     while (!sbd || ro[sbd]) sbd = '9' + newCode() + String(Math.floor(Math.random() * 10));
     var x = { n: name, c: cls, code: newCode(), t: Date.now() };
     tApp().firestore().collection('roster').doc(sbd).set(x).then(function () {
-      CL.roster[sbd] = x; view.accOpen = cls; toast('Đã thêm ' + name + '. Tài khoản ' + sbd + ', mật khẩu ' + x.code + '.'); keepScroll(render);
+      CL.roster[sbd] = x; view.accOpen = cls; view.accMore = true; toast('Đã thêm ' + name + '. Tài khoản ' + sbd + ', mật khẩu ' + x.code + '.'); keepScroll(render);
     }, function (e) { toast(fbErr(e)); });
   }
   function boot() {
@@ -7741,6 +7755,7 @@ MORE.sa.push({ id: 'bay-s2', topic: 'bay', level: 'TH', dang: 'Tính xác suất
     root.addEventListener('change', onChange);
     root.addEventListener('toggle', function (e) {
       var d = e.target;
+      if (view.name === 'teacher' && d.matches && d.matches('details[data-accmore]')) { view.accMore = d.open; return; }
       if (view.name === 'teacher' && d.matches && d.matches('details[data-acc]') && d.open && view.accOpen !== d.getAttribute('data-acc')) { view.accOpen = d.getAttribute('data-acc'); keepScroll(render); return; }
       if (view.name === 'stuDetail' && d.matches && d.matches('details[data-k]') && d.open && view.open !== d.getAttribute('data-k')) { view.open = d.getAttribute('data-k'); keepScroll(render); }
     }, true);
